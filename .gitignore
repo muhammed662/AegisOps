@@ -1,0 +1,21 @@
+# Python-generated files
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+
+# Environment variables and secrets
+.env
+
+# Testing files
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editor settings
+.vscode/
+
+# Operating-system files
+.DS_Store
+Thumbs.db
