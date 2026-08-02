@@ -1,0 +1,27 @@
+# Git files
+.git
+.gitignore
+
+# Python virtual environment
+.venv
+
+# Python-generated files
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+
+# Test and coverage files
+.pytest_cache
+.coverage
+htmlcov
+tests
+
+# Local configuration and secrets
+.env
+
+# Editor files
+.vscode
+
+# Documentation
+README.md
