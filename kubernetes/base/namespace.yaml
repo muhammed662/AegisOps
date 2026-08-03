@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aegisops-demo
+  labels:
+    app.kubernetes.io/part-of: aegisops
+    environment: local

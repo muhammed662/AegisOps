@@ -137,6 +137,24 @@ def health_check(
         "database": "connected",
     }
 
+@app.get("/health/live")
+def liveness_check():
+    return {
+        "status": "alive",
+    }
+
+
+@app.get("/health/ready")
+def readiness_check(
+    database_session: Session = Depends(get_database_session),
+):
+    database_session.execute(text("SELECT 1"))
+
+    return {
+        "status": "ready",
+        "database": "connected",
+    }
+
 @app.get(
     "/metrics",
     include_in_schema=False,

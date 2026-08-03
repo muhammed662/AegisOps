@@ -22,3 +22,6 @@ Thumbs.db
 
 # Local development database
 *.db
+
+# Local Kubernetes secrets
+kubernetes/base/secret.yaml

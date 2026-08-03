@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aegisops-config
+  namespace: aegisops-demo
+  labels:
+    app.kubernetes.io/part-of: aegisops
+data:
+  POSTGRES_DB: aegisops_demo
+  POSTGRES_USER: aegisops_user
+  POSTGRES_HOST: aegisops-database
+  POSTGRES_PORT: "5432"
