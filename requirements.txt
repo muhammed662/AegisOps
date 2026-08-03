@@ -1,2 +1,5 @@
-fastapi 
+fastapi
 uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+prometheus-client
