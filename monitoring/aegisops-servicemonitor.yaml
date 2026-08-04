@@ -1,0 +1,27 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+
+metadata:
+  name: aegisops-api
+  namespace: aegisops-demo
+  labels:
+    release: aegisops-monitoring
+    app.kubernetes.io/name: aegisops-api
+    app.kubernetes.io/part-of: aegisops
+
+spec:
+  namespaceSelector:
+    matchNames:
+      - aegisops-demo
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aegisops-api
+      app.kubernetes.io/part-of: aegisops
+
+  endpoints:
+    - port: http
+      path: /metrics
+      scheme: http
+      interval: 15s
+      scrapeTimeout: 10s
