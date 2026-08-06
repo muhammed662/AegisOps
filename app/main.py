@@ -12,6 +12,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.logging_config import configure_logging
 from app.database import Base, engine, get_database_session
+from app.routers.incidents import router as incidents_router
 from app.metrics import (
     HTTP_REQUEST_DURATION_SECONDS,
     HTTP_REQUESTS_IN_PROGRESS,
@@ -39,6 +40,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+app.include_router(incidents_router)
 @app.middleware("http")
 async def observe_requests(request: Request, call_next):
     request_id = request.headers.get(
