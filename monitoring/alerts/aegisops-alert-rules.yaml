@@ -41,3 +41,42 @@ spec:
             description: "Prometheus has been unable to scrape the AegisOps API for at least one minute."
             impact: "Users may be unable to access the AegisOps API."
             action: "Check the API pods, Kubernetes events, container logs, and database connectivity."
+
+        - alert: AegisOpsHigh5xxErrorRate
+          expr: |
+            100 *
+            (
+              sum(
+                rate(
+                  aegisops_http_requests_total{
+                    namespace="aegisops-demo",
+                    status_code=~"5.."
+                  }[5m]
+                )
+              )
+              or vector(0)
+            )
+            /
+            clamp_min(
+              sum(
+                rate(
+                  aegisops_http_requests_total{
+                    namespace="aegisops-demo"
+                  }[5m]
+                )
+              ),
+              0.000001
+            )
+            > 5
+          for: 2m
+
+          labels:
+            severity: warning
+            service: aegisops-api
+            team: platform
+
+          annotations:
+            summary: "AegisOps API has a high 5xx error rate"
+            description: "More than 5% of API requests have returned server errors for at least two minutes."
+            impact: "Some user requests are failing because of an application or dependency problem."
+            action: "Inspect recent application logs, failing routes, pod health, and database connectivity."
