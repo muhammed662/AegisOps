@@ -43,6 +43,36 @@ prometheus:
 alertmanager:
   enabled: true
 
+  config:
+    global:
+      resolve_timeout: 5m
+
+    route:
+      receiver: "null"
+
+      group_by:
+        - alertname
+        - namespace
+        - service
+
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 4h
+
+      routes:
+        - receiver: aegisops-webhook
+          matchers:
+            - 'alertname=~"AegisOps.*"'
+          continue: false
+
+    receivers:
+      - name: "null"
+
+      - name: aegisops-webhook
+        webhook_configs:
+          - url: "http://aegisops-api.aegisops-demo.svc.cluster.local/api/v1/alerts/alertmanager"
+            send_resolved: true
+
   alertmanagerSpec:
     resources:
       requests:
