@@ -1,0 +1,43 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+
+metadata:
+  name: aegisops-alert-rules
+  namespace: monitoring
+  labels:
+    release: aegisops-monitoring
+    app.kubernetes.io/part-of: aegisops
+
+spec:
+  groups:
+    - name: aegisops.application.rules
+      interval: 30s
+
+      rules:
+        - alert: AegisOpsApiDown
+          expr: |
+            (
+              up{
+                namespace="aegisops-demo",
+                service="aegisops-api"
+              } == 0
+            )
+            or
+            absent(
+              up{
+                namespace="aegisops-demo",
+                service="aegisops-api"
+              }
+            )
+          for: 1m
+
+          labels:
+            severity: critical
+            service: aegisops-api
+            team: platform
+
+          annotations:
+            summary: "AegisOps API is down"
+            description: "Prometheus has been unable to scrape the AegisOps API for at least one minute."
+            impact: "Users may be unable to access the AegisOps API."
+            action: "Check the API pods, Kubernetes events, container logs, and database connectivity."
