@@ -208,8 +208,25 @@ def test_incident_investigation_collects_evidence(
 
         assert investigation["incident_id"] == incident["id"]
         assert investigation["status"] == "completed"
-        assert investigation["analyzer"] == "kubernetes-evidence-v1"
-        assert investigation["evidence"] == fake_evidence
+        assert investigation["analyzer"] == "rule-based-v1"
+
+        assert investigation["evidence"]["namespace"] == (
+            "aegisops-demo"
+        )
+        assert investigation["evidence"]["pods"] == (
+            fake_evidence["pods"]
+        )
+        assert "analysis" in investigation["evidence"]
+
+        assert investigation["diagnosis"] == (
+            "No active Kubernetes failure was found. The incident may "
+            "have recovered before the investigation started."
+        )
+
+        assert len(
+            investigation["recommended_actions"]
+        ) > 0
+
         assert investigation["error_message"] is None
         assert investigation["started_at"] is not None
         assert investigation["completed_at"] is not None

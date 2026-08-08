@@ -2,6 +2,9 @@ import logging
 from datetime import datetime, timezone
 
 from app.database import SessionLocal
+from app.investigation.diagnosis import (
+    diagnose_kubernetes_evidence,
+)
 from app.investigation.kubernetes_evidence import (
     collect_kubernetes_evidence,
 )
@@ -48,7 +51,21 @@ def run_investigation(investigation_id: int):
             tail_lines=50,
         )
 
+        analysis = diagnose_kubernetes_evidence(
+            evidence,
+        )
+
+        evidence["analysis"] = {
+            "findings": analysis["findings"],
+            "error_log_lines": analysis["error_log_lines"],
+        }
+
         investigation.evidence = evidence
+        investigation.diagnosis = analysis["diagnosis"]
+        investigation.recommended_actions = analysis[
+            "recommended_actions"
+        ]
+        investigation.analyzer = "rule-based-v1"
         investigation.status = "completed"
         investigation.completed_at = datetime.now(timezone.utc)
         database_session.commit()
