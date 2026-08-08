@@ -7,3 +7,4 @@ resources:
   - database-pvc.yaml
   - database.yaml
   - api.yaml
+  - rbac.yaml

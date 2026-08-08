@@ -174,3 +174,79 @@ class Incident(Base):
         onupdate=func.now(),
         nullable=False,
     )
+class Investigation(Base):
+    __tablename__ = "investigations"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'completed', 'failed')",
+            name="check_investigation_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True,
+        index=True,
+    )
+
+    incident_id: Mapped[int] = mapped_column(
+        ForeignKey("incidents.id"),
+        index=True,
+        nullable=False,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="queued",
+        index=True,
+        nullable=False,
+    )
+
+    analyzer: Mapped[str] = mapped_column(
+        String(100),
+        default="kubernetes-evidence-v1",
+        nullable=False,
+    )
+
+    evidence: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    diagnosis: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    recommended_actions: Mapped[list[str] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    error_message: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )

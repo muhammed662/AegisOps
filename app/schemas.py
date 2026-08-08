@@ -134,3 +134,23 @@ class IncidentResponse(BaseModel):
     generator_url: str | None
     received_at: datetime
     updated_at: datetime
+class InvestigationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    incident_id: int
+    status: Literal[
+        "queued",
+        "running",
+        "completed",
+        "failed",
+    ]
+    analyzer: str
+    evidence: dict | None
+    diagnosis: str | None
+    recommended_actions: list[str] | None
+    error_message: str | None
+    started_at: datetime | None
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

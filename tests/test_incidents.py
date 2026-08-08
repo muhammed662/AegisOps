@@ -113,3 +113,103 @@ def test_alertmanager_webhook_creates_and_resolves_incident():
         assert incident_response.status_code == 200
         assert incident_response.json()["status"] == "resolved"
         assert incident_response.json()["ends_at"] is not None
+def test_incident_investigation_collects_evidence(
+    monkeypatch,
+):
+    fingerprint = f"investigation-test-{uuid4()}"
+
+    fake_evidence = {
+        "collected_at": "2026-08-07T12:00:00+00:00",
+        "namespace": "aegisops-demo",
+        "pods": {
+            "pod_count": 1,
+            "pods": [
+                {
+                    "name": "aegisops-api-test",
+                    "phase": "Running",
+                    "containers": [
+                        {
+                            "name": "api",
+                            "ready": True,
+                            "restart_count": 0,
+                            "state": "running",
+                        }
+                    ],
+                }
+            ],
+        },
+        "workloads": {
+            "deployments": [],
+            "statefulsets": [],
+        },
+        "events": {
+            "event_count": 0,
+            "events": [],
+        },
+        "logs": {
+            "containers": [],
+        },
+    }
+
+    def fake_collect_kubernetes_evidence(
+        namespace,
+        label_selector,
+        tail_lines,
+    ):
+        return fake_evidence
+
+    monkeypatch.setattr(
+        "app.investigation.service.collect_kubernetes_evidence",
+        fake_collect_kubernetes_evidence,
+    )
+
+    with TestClient(app) as client:
+        alert_response = client.post(
+            "/api/v1/alerts/alertmanager",
+            json=create_alert_payload(
+                fingerprint=fingerprint,
+                alert_status="firing",
+                ends_at="0001-01-01T00:00:00Z",
+            ),
+        )
+
+        assert alert_response.status_code == 202
+
+        incidents_response = client.get(
+            "/api/v1/incidents",
+            params={
+                "status": "firing",
+            },
+        )
+
+        assert incidents_response.status_code == 200
+
+        incident = next(
+            item
+            for item in incidents_response.json()
+            if item["fingerprint"] == fingerprint
+        )
+
+        create_response = client.post(
+            f"/api/v1/incidents/{incident['id']}/investigations",
+        )
+
+        assert create_response.status_code == 202
+
+        investigation_id = create_response.json()["id"]
+
+        investigation_response = client.get(
+            f"/api/v1/investigations/{investigation_id}",
+        )
+
+        assert investigation_response.status_code == 200
+
+        investigation = investigation_response.json()
+
+        assert investigation["incident_id"] == incident["id"]
+        assert investigation["status"] == "completed"
+        assert investigation["analyzer"] == "kubernetes-evidence-v1"
+        assert investigation["evidence"] == fake_evidence
+        assert investigation["error_message"] is None
+        assert investigation["started_at"] is not None
+        assert investigation["completed_at"] is not None

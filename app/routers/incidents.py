@@ -1,16 +1,25 @@
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    status,
+)
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_database_session
-from app.models import Incident
+from app.investigation.service import run_investigation
+from app.models import Incident, Investigation
 from app.schemas import (
     AlertmanagerWebhook,
     AlertWebhookResponse,
     IncidentResponse,
+    InvestigationResponse,
 )
 
 
@@ -177,3 +186,69 @@ def get_incident(
         )
 
     return incident
+@router.post(
+    "/incidents/{incident_id}/investigations",
+    response_model=InvestigationResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def create_investigation(
+    incident_id: int,
+    background_tasks: BackgroundTasks,
+    database_session: Session = Depends(get_database_session),
+):
+    incident = database_session.get(
+        Incident,
+        incident_id,
+    )
+
+    if incident is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Incident not found",
+        )
+
+    investigation = Investigation(
+        incident_id=incident.id,
+        status="queued",
+        analyzer="kubernetes-evidence-v1",
+    )
+
+    database_session.add(investigation)
+    database_session.commit()
+    database_session.refresh(investigation)
+
+    background_tasks.add_task(
+        run_investigation,
+        investigation.id,
+    )
+
+    logger.info(
+        "Investigation queued",
+        extra={
+            "event": "investigation_queued",
+            "incident_id": incident.id,
+            "investigation_id": investigation.id,
+        },
+    )
+
+    return investigation
+@router.get(
+    "/investigations/{investigation_id}",
+    response_model=InvestigationResponse,
+)
+def get_investigation(
+    investigation_id: int,
+    database_session: Session = Depends(get_database_session),
+):
+    investigation = database_session.get(
+        Investigation,
+        investigation_id,
+    )
+
+    if investigation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Investigation not found",
+        )
+
+    return investigation
