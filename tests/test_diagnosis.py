@@ -77,3 +77,31 @@ def test_diagnoses_recovered_incident():
         "have recovered before the investigation started."
     )
     assert len(result["recommended_actions"]) > 0
+
+def test_single_restart_is_recorded_but_not_diagnosed_as_repeated():
+    evidence = create_empty_evidence()
+
+    evidence["pods"]["pods"] = [
+        {
+            "name": "aegisops-database-0",
+            "containers": [
+                {
+                    "name": "postgres",
+                    "state": "running",
+                    "restart_count": 1,
+                }
+            ],
+        }
+    ]
+
+    result = diagnose_kubernetes_evidence(evidence)
+
+    assert result["diagnosis"] == (
+        "No active Kubernetes failure was found. The incident may "
+        "have recovered before the investigation started."
+    )
+
+    assert result["findings"] == [
+        "Container postgres in pod aegisops-database-0 has "
+        "restarted 1 time(s)."
+    ]

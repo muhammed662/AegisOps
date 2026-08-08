@@ -45,13 +45,14 @@ def diagnose_kubernetes_evidence(
                 )
 
             if restart_count > 0:
-                restart_problem = True
-
                 findings.append(
                     f"Container {container.get('name')} in pod "
                     f"{pod.get('name')} has restarted "
                     f"{restart_count} time(s)."
                 )
+
+            if restart_count >= 3:
+                restart_problem = True
 
     database_unavailable = False
 
