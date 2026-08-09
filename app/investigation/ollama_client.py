@@ -38,12 +38,14 @@ AI_RESPONSE_SCHEMA = {
         },
         "recommended_actions": {
             "type": "array",
+            "maxItems": 4,
             "items": {
                 "type": "string",
             },
         },
         "evidence_used": {
             "type": "array",
+            "maxItems": 4,
             "items": {
                 "type": "string",
             },
@@ -58,7 +60,6 @@ AI_RESPONSE_SCHEMA = {
     ],
     "additionalProperties": False,
 }
-
 
 class OllamaError(RuntimeError):
     """Raised when the local Ollama request fails."""
@@ -89,7 +90,7 @@ def request_ai_analysis(
         "options": {
             "temperature": 0.1,
             "num_ctx": 4096,
-            "num_predict": 500,
+            "num_predict": 800,
         },
     }
 

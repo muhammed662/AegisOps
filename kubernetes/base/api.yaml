@@ -71,7 +71,7 @@ spec:
 
       containers:
         - name: api
-          image: aegisops-api:0.4.1
+          image: aegisops-api:0.5.1
           imagePullPolicy: IfNotPresent
 
           ports:
@@ -84,6 +84,24 @@ spec:
                 secretKeyRef:
                   name: aegisops-database-secret
                   key: DATABASE_URL
+
+            - name: OLLAMA_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: aegisops-config
+                  key: OLLAMA_BASE_URL
+
+            - name: OLLAMA_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: aegisops-config
+                  key: OLLAMA_MODEL
+
+            - name: OLLAMA_TIMEOUT_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: aegisops-config
+                  key: OLLAMA_TIMEOUT_SECONDS
 
           startupProbe:
             httpGet:

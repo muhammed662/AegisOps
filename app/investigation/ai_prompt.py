@@ -30,6 +30,8 @@ Important safety rules:
 13. Do not claim that the rule-based analyzer said something it did not say.
 14. Every diagnosis statement must be supported by an item listed in
     evidence_used.
+15. Keep the response concise. Return no more than four recommended
+    actions and four evidence_used items.
 """.strip()
 
 
@@ -117,8 +119,8 @@ def build_ai_prompts(
         "Identify the most likely current or historical cause only "
         "when directly supported by the supplied evidence. Otherwise, "
         "state that the root cause is undetermined. Estimate confidence "
-        "from 0 to 1 and recommend safe "
-        "next actions.\n\n"
+        "from 0 to 1. Keep the reasoning concise and return no more than "
+        "four recommended actions and four evidence references.\n\n"
         "EVIDENCE_JSON:\n"
         + json.dumps(
             compact_evidence,
