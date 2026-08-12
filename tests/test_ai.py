@@ -7,6 +7,9 @@ import pytest
 
 from app.investigation.ai_prompt import build_ai_prompts
 from app.investigation import ollama_client
+from app.investigation.service import (
+    validate_ai_analysis,
+)
 
 
 class FakeHTTPResponse:
@@ -187,6 +190,7 @@ def test_request_ai_analysis_returns_structured_response(
 def test_request_ai_analysis_rejects_invalid_response(
     monkeypatch,
 ):
+
     def fake_urlopen(request, timeout):
         return FakeHTTPResponse(
             {
@@ -232,3 +236,47 @@ def test_request_ai_analysis_handles_connection_failure(
             system_prompt="System prompt",
             user_prompt="User prompt",
         )
+
+def test_validate_ai_analysis_normalizes_missing_confidence():
+    ai_analysis = {
+        "diagnosis": "The root cause is undetermined.",
+        "reasoning_summary": (
+            "The available evidence is not time-aligned."
+        ),
+        "confidence": None,
+        "recommended_actions": [
+            "Review historical metrics.",
+        ],
+        "evidence_used": [
+            "The current pod is running.",
+        ],
+    }
+
+    validate_ai_analysis(
+        ai_analysis,
+    )
+
+    # Missing confidence becomes the safest possible value.
+    assert ai_analysis["confidence"] == 0.0
+
+
+def test_validate_ai_analysis_normalizes_numeric_string():
+    ai_analysis = {
+        "diagnosis": "The root cause is undetermined.",
+        "reasoning_summary": (
+            "The available evidence is incomplete."
+        ),
+        "confidence": "0.2",
+        "recommended_actions": [
+            "Review historical events.",
+        ],
+        "evidence_used": [
+            "No active pod failure was observed.",
+        ],
+    }
+
+    validate_ai_analysis(
+        ai_analysis,
+    )
+
+    assert ai_analysis["confidence"] == 0.2

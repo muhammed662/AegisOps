@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone
+import math
 
 from app.database import SessionLocal
 from app.investigation.agent import run_agent_investigation
@@ -32,6 +33,18 @@ def validate_ai_analysis(ai_analysis: dict):
         "reasoning_summary"
     )
     confidence = ai_analysis.get("confidence")
+    if confidence is None:
+        # Missing confidence means no confidence.
+        confidence = 0.0
+
+    elif isinstance(confidence, str):
+        try:
+            confidence = float(confidence)
+
+        except ValueError:
+            pass
+
+    ai_analysis["confidence"] = confidence
     recommended_actions = ai_analysis.get(
         "recommended_actions"
     )
@@ -55,6 +68,7 @@ def validate_ai_analysis(ai_analysis: dict):
     if (
         isinstance(confidence, bool)
         or not isinstance(confidence, (int, float))
+        or not math.isfinite(confidence)
         or not 0 <= confidence <= 1
     ):
         raise OllamaError(
@@ -183,12 +197,13 @@ def run_investigation(investigation_id: int):
                 "analysis"
             ]
 
-            validate_ai_analysis(ai_analysis)
-
+            # Store the successful read-only tool trace first.
             evidence["analysis"]["agent"] = {
                 **agent_result,
                 "status": "completed",
             }
+
+            validate_ai_analysis(ai_analysis)
 
             evidence["analysis"]["ai"] = {
                 **ai_analysis,
@@ -226,11 +241,12 @@ def run_investigation(investigation_id: int):
 
         except OllamaError as ai_error:
             # AI failure is not fatal.
-            evidence["analysis"]["agent"] = {
-                "status": "unavailable",
-                "model": OLLAMA_MODEL,
-                "error": str(ai_error)[:1000],
-            }
+            if "agent" not in evidence["analysis"]:
+                evidence["analysis"]["agent"] = {
+                    "status": "unavailable",
+                    "model": OLLAMA_MODEL,
+                    "error": str(ai_error)[:1000],
+                }
 
             evidence["analysis"]["ai"] = {
                 "status": "unavailable",

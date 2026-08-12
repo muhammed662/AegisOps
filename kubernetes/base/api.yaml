@@ -71,7 +71,7 @@ spec:
 
       containers:
         - name: api
-          image: aegisops-api:0.5.1
+          image: aegisops-api:0.6.1
           imagePullPolicy: IfNotPresent
 
           ports:
