@@ -209,6 +209,40 @@ def test_incident_investigation_uses_ai_analysis(
             "No active Kubernetes failure was detected.",
         ],
     }
+    fake_agent_result = {
+        "status": "completed",
+        "model": "qwen3.5:2b",
+        "tool_call_count": 2,
+        "stopped_reason": "model_finished",
+        "final_message": "",
+        "tool_trace": [
+            {
+                "step": 1,
+                "tool_name": "get_pods",
+                "arguments": {
+                    "namespace": "aegisops-demo",
+                },
+                "status": "completed",
+                "result": {
+                    "pod_count": 1,
+                    "pods": [],
+                },
+            },
+            {
+                "step": 2,
+                "tool_name": "get_events",
+                "arguments": {
+                    "namespace": "aegisops-demo",
+                    "limit": 20,
+                },
+                "status": "completed",
+                "result": {
+                    "event_count": 0,
+                    "events": [],
+                },
+            },
+        ],
+    }
 
     def fake_collect_kubernetes_evidence(
         namespace,
@@ -217,14 +251,17 @@ def test_incident_investigation_uses_ai_analysis(
     ):
         return fake_evidence
 
-    def fake_request_ai_analysis(
-        system_prompt,
-        user_prompt,
+    def fake_run_agent_investigation(
+        incident,
+        rule_analysis,
     ):
-        assert "read-only Kubernetes" in system_prompt
-        assert "EVIDENCE_JSON" in user_prompt
+        assert incident.alert_name == "AegisOpsApiDown"
+        assert "diagnosis" in rule_analysis
 
-        return fake_ai_analysis
+        return {
+            "agent": fake_agent_result,
+            "analysis": fake_ai_analysis,
+        }
 
     monkeypatch.setattr(
         "app.investigation.service.collect_kubernetes_evidence",
@@ -232,8 +269,8 @@ def test_incident_investigation_uses_ai_analysis(
     )
 
     monkeypatch.setattr(
-        "app.investigation.service.request_ai_analysis",
-        fake_request_ai_analysis,
+        "app.investigation.service.run_agent_investigation",
+        fake_run_agent_investigation,
     )
 
     with TestClient(app) as client:
@@ -260,7 +297,7 @@ def test_incident_investigation_uses_ai_analysis(
 
         assert investigation["incident_id"] == incident["id"]
         assert investigation["status"] == "completed"
-        assert investigation["analyzer"] == "hybrid-ai-v1"
+        assert investigation["analyzer"] == "agentic-ai-v1"
 
         assert investigation["evidence"]["namespace"] == (
             "aegisops-demo"
@@ -277,6 +314,17 @@ def test_incident_investigation_uses_ai_analysis(
         )
 
         ai_result = investigation["evidence"]["analysis"]["ai"]
+
+        agent_result = investigation[
+            "evidence"
+        ]["analysis"]["agent"]
+
+        assert agent_result["status"] == "completed"
+        assert agent_result["tool_call_count"] == 2
+        assert len(agent_result["tool_trace"]) == 2
+        assert agent_result["tool_trace"][0]["tool_name"] == (
+            "get_pods"
+        )
 
         assert ai_result["status"] == "completed"
         assert ai_result["diagnosis"] == (
@@ -302,9 +350,9 @@ def test_investigation_falls_back_when_ai_is_unavailable(
     ):
         return fake_evidence
 
-    def unavailable_ai(
-        system_prompt,
-        user_prompt,
+    def unavailable_agent(
+        incident,
+        rule_analysis,
     ):
         raise OllamaError(
             "Connection refused",
@@ -316,8 +364,8 @@ def test_investigation_falls_back_when_ai_is_unavailable(
     )
 
     monkeypatch.setattr(
-        "app.investigation.service.request_ai_analysis",
-        unavailable_ai,
+        "app.investigation.service.run_agent_investigation",
+        unavailable_agent,
     )
 
     with TestClient(app) as client:

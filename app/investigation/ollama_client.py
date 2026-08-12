@@ -89,7 +89,7 @@ def request_ai_analysis(
         "keep_alive": "10m",
         "options": {
             "temperature": 0.1,
-            "num_ctx": 4096,
+            "num_ctx": 8192,
             "num_predict": 800,
         },
     }
