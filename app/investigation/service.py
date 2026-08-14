@@ -1,6 +1,6 @@
 import logging
-from datetime import datetime, timezone
 import math
+from datetime import datetime, timezone
 
 from app.database import SessionLocal
 from app.investigation.agent import run_agent_investigation
@@ -19,8 +19,166 @@ from app.models import Incident, Investigation
 
 logger = logging.getLogger("aegisops.investigation")
 
+MAX_RESOLVED_EVIDENCE_DELAY_SECONDS = 15 * 60
 
-def validate_ai_analysis(ai_analysis: dict):
+
+def normalize_datetime(
+    value,
+) -> datetime | None:
+    """Convert a datetime or ISO timestamp to UTC."""
+
+    if value is None:
+        return None
+
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(
+                value.replace("Z", "+00:00")
+            )
+
+        except ValueError:
+            return None
+
+    if not isinstance(value, datetime):
+        return None
+
+    if value.tzinfo is None:
+        return value.replace(
+            tzinfo=timezone.utc
+        )
+
+    return value.astimezone(
+        timezone.utc
+    )
+
+
+def assess_evidence_time_alignment(
+    incident,
+    evidence: dict,
+) -> dict:
+    """
+    Determine whether collected evidence is close enough to the incident.
+
+    Evidence collected while an incident is still firing is considered
+    current. For resolved incidents, evidence must be collected within
+    fifteen minutes of the incident ending.
+    """
+
+    collected_at = normalize_datetime(
+        evidence.get("collected_at")
+    )
+
+    reference_time = normalize_datetime(
+        incident.ends_at or incident.starts_at
+    )
+
+    result = {
+        "aligned": False,
+        "status": "unknown",
+        "incident_reference_time": (
+            reference_time.isoformat()
+            if reference_time is not None
+            else None
+        ),
+        "evidence_collected_at": (
+            collected_at.isoformat()
+            if collected_at is not None
+            else None
+        ),
+        "delay_seconds": None,
+        "maximum_delay_seconds": (
+            MAX_RESOLVED_EVIDENCE_DELAY_SECONDS
+        ),
+        "reason": "",
+    }
+
+    if collected_at is None or reference_time is None:
+        result["reason"] = (
+            "The incident time or evidence collection time "
+            "is missing or invalid."
+        )
+        return result
+
+    delay_seconds = max(
+        0.0,
+        (
+            collected_at - reference_time
+        ).total_seconds(),
+    )
+
+    result["delay_seconds"] = round(
+        delay_seconds,
+        3,
+    )
+
+    if incident.status == "firing":
+        result["aligned"] = True
+        result["status"] = "active_incident"
+        result["reason"] = (
+            "The incident was still firing when the "
+            "investigation was requested."
+        )
+        return result
+
+    if (
+        delay_seconds
+        <= MAX_RESOLVED_EVIDENCE_DELAY_SECONDS
+    ):
+        result["aligned"] = True
+        result["status"] = "aligned"
+        result["reason"] = (
+            "Evidence was collected within the accepted "
+            "time window after the incident."
+        )
+        return result
+
+    delay_minutes = round(
+        delay_seconds / 60,
+        1,
+    )
+
+    result["status"] = "stale"
+    result["reason"] = (
+        f"Evidence was collected {delay_minutes} minutes "
+        "after the incident reference time, which exceeds "
+        "the 15-minute limit."
+    )
+
+    return result
+
+
+def build_time_guard_result(
+    time_alignment: dict,
+) -> dict:
+    """Return a safe result when evidence is not time-aligned."""
+
+    return {
+        "diagnosis": (
+            "The historical root cause cannot be determined "
+            "from the available evidence because the evidence "
+            "was not collected close enough to the incident. "
+            + time_alignment["reason"]
+        ),
+        "recommended_actions": [
+            (
+                "Review Prometheus metrics covering the exact "
+                "incident time window."
+            ),
+            (
+                "Check archived application and Kubernetes logs "
+                "from the incident time."
+            ),
+            (
+                "Run a new investigation while the alert is "
+                "actively firing."
+            ),
+        ],
+    }
+
+
+def validate_ai_analysis(
+    ai_analysis: dict,
+):
     """Validate an AI response before saving it."""
 
     if not isinstance(ai_analysis, dict):
@@ -33,8 +191,8 @@ def validate_ai_analysis(ai_analysis: dict):
         "reasoning_summary"
     )
     confidence = ai_analysis.get("confidence")
+
     if confidence is None:
-        # Missing confidence means no confidence.
         confidence = 0.0
 
     elif isinstance(confidence, str):
@@ -45,6 +203,7 @@ def validate_ai_analysis(ai_analysis: dict):
             pass
 
     ai_analysis["confidence"] = confidence
+
     recommended_actions = ai_analysis.get(
         "recommended_actions"
     )
@@ -52,7 +211,10 @@ def validate_ai_analysis(ai_analysis: dict):
         "evidence_used"
     )
 
-    if not isinstance(diagnosis, str) or not diagnosis.strip():
+    if (
+        not isinstance(diagnosis, str)
+        or not diagnosis.strip()
+    ):
         raise OllamaError(
             "AI analysis contains an invalid diagnosis."
         )
@@ -98,11 +260,15 @@ def validate_ai_analysis(ai_analysis: dict):
         )
 
 
-def run_investigation(investigation_id: int):
+def run_investigation(
+    investigation_id: int,
+):
     """
     Run rule-based and agentic AI investigation.
 
-    If the agent fails, the rule-based result is preserved.
+    The time-alignment guard prevents stale evidence from becoming
+    the final diagnosis. AI and agent results remain available for
+    inspection even when the guard blocks them.
     """
 
     database_session = SessionLocal()
@@ -153,7 +319,13 @@ def run_investigation(investigation_id: int):
             evidence
         )
 
+        time_alignment = assess_evidence_time_alignment(
+            incident=incident,
+            evidence=evidence,
+        )
+
         evidence["analysis"] = {
+            "time_alignment": time_alignment,
             "rule_based": {
                 "diagnosis": rule_analysis[
                     "diagnosis"
@@ -173,7 +345,6 @@ def run_investigation(investigation_id: int):
             ],
         }
 
-        # Rules are always the safe default.
         investigation.diagnosis = rule_analysis[
             "diagnosis"
         ]
@@ -181,6 +352,26 @@ def run_investigation(investigation_id: int):
             rule_analysis["recommended_actions"]
         )
         investigation.analyzer = "rule-based-v1"
+
+        time_guard_active = (
+            incident.status == "resolved"
+            and not time_alignment["aligned"]
+        )
+
+        if time_guard_active:
+            guarded_result = build_time_guard_result(
+                time_alignment
+            )
+
+            investigation.diagnosis = guarded_result[
+                "diagnosis"
+            ]
+            investigation.recommended_actions = (
+                guarded_result["recommended_actions"]
+            )
+            investigation.analyzer = (
+                "time-alignment-guard-v1"
+            )
 
         try:
             agent_investigation = (
@@ -197,27 +388,41 @@ def run_investigation(investigation_id: int):
                 "analysis"
             ]
 
-            # Store the successful read-only tool trace first.
             evidence["analysis"]["agent"] = {
                 **agent_result,
                 "status": "completed",
             }
 
-            validate_ai_analysis(ai_analysis)
+            validate_ai_analysis(
+                ai_analysis
+            )
 
             evidence["analysis"]["ai"] = {
                 **ai_analysis,
                 "status": "completed",
                 "model": OLLAMA_MODEL,
+                "used_as_final": (
+                    not time_guard_active
+                ),
             }
 
-            investigation.diagnosis = ai_analysis[
-                "diagnosis"
-            ]
-            investigation.recommended_actions = (
-                ai_analysis["recommended_actions"]
-            )
-            investigation.analyzer = "agentic-ai-v1"
+            if time_guard_active:
+                evidence["analysis"]["ai"][
+                    "not_used_reason"
+                ] = time_alignment["reason"]
+
+            else:
+                investigation.diagnosis = (
+                    ai_analysis["diagnosis"]
+                )
+                investigation.recommended_actions = (
+                    ai_analysis[
+                        "recommended_actions"
+                    ]
+                )
+                investigation.analyzer = (
+                    "agentic-ai-v1"
+                )
 
             logger.info(
                 "Agentic AI analysis completed",
@@ -230,17 +435,21 @@ def run_investigation(investigation_id: int):
                     "ai_confidence": ai_analysis[
                         "confidence"
                     ],
+                    "ai_used_as_final": (
+                        not time_guard_active
+                    ),
                     "agent_tool_calls": agent_result[
                         "tool_call_count"
                     ],
                     "agent_stopped_reason": (
-                        agent_result["stopped_reason"]
+                        agent_result[
+                            "stopped_reason"
+                        ]
                     ),
                 },
             )
 
         except OllamaError as ai_error:
-            # AI failure is not fatal.
             if "agent" not in evidence["analysis"]:
                 evidence["analysis"]["agent"] = {
                     "status": "unavailable",
@@ -252,10 +461,11 @@ def run_investigation(investigation_id: int):
                 "status": "unavailable",
                 "model": OLLAMA_MODEL,
                 "error": str(ai_error)[:1000],
+                "used_as_final": False,
             }
 
             logger.warning(
-                "Agentic AI unavailable; using rule-based result",
+                "Agentic AI unavailable; using safe result",
                 extra={
                     "event": "agentic_ai_unavailable",
                     "investigation_id": investigation_id,
