@@ -1,32 +1,55 @@
+from contextlib import asynccontextmanager
 import logging
+from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
-from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+    status,
+)
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    generate_latest,
+)
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from fastapi.responses import Response
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-
+from app.database import (
+    Base,
+    engine,
+    get_database_session,
+)
 from app.logging_config import configure_logging
-from app.database import Base, engine, get_database_session
-from app.routers.incidents import router as incidents_router
 from app.metrics import (
     HTTP_REQUEST_DURATION_SECONDS,
     HTTP_REQUESTS_IN_PROGRESS,
     HTTP_REQUESTS_TOTAL,
 )
 from app.models import Order, Product
+from app.routers.incidents import (
+    router as incidents_router,
+)
 from app.schemas import (
     OrderCreate,
     OrderResponse,
     ProductCreate,
     ProductResponse,
 )
+
+
 configure_logging()
 logger = logging.getLogger("aegisops.api")
+
+STATIC_DIRECTORY = (
+    Path(__file__).resolve().parent / "static"
+)
+
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -36,12 +59,31 @@ async def lifespan(application: FastAPI):
 
 app = FastAPI(
     title="AegisOps Demo Service",
-    description="A sample service monitored by the AegisOps platform.",
+    description=(
+        "A sample service monitored by the "
+        "AegisOps platform."
+    ),
     version="1.0.0",
     lifespan=lifespan,
 )
 
 app.include_router(incidents_router)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=STATIC_DIRECTORY),
+    name="static",
+)
+
+
+@app.get(
+    "/console",
+    include_in_schema=False,
+)
+def incident_console():
+    return FileResponse(
+        STATIC_DIRECTORY / "index.html"
+    )
 @app.middleware("http")
 async def observe_requests(request: Request, call_next):
     request_id = request.headers.get(

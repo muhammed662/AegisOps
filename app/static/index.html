@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+  <title>AegisOps Incident Console</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">A</div>
+
+        <div>
+          <h1>AegisOps</h1>
+          <p>Incident Intelligence</p>
+        </div>
+      </div>
+
+      <nav>
+        <button class="nav-item active">
+          <span>⌁</span>
+          Incidents
+        </button>
+
+        <a
+          class="nav-item"
+          href="/docs"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span>↗</span>
+          API Documentation
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-dot"></div>
+
+        <div>
+          <strong>Local environment</strong>
+          <span>Minikube</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">OPERATIONS</p>
+          <h2>Incident Console</h2>
+          <p class="subtitle">
+            Review alerts and run safe AI-assisted investigations.
+          </p>
+        </div>
+
+        <button
+          id="refresh-button"
+          class="secondary-button"
+          type="button"
+        >
+          Refresh
+        </button>
+      </header>
+
+      <section class="summary-grid">
+        <article class="summary-card">
+          <span>Total incidents</span>
+          <strong id="total-incidents">—</strong>
+        </article>
+
+        <article class="summary-card critical">
+          <span>Firing</span>
+          <strong id="firing-incidents">—</strong>
+        </article>
+
+        <article class="summary-card healthy">
+          <span>Resolved</span>
+          <strong id="resolved-incidents">—</strong>
+        </article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel incidents-panel">
+          <div class="panel-heading">
+            <div>
+              <h3>Incidents</h3>
+              <p>Select an incident to inspect it.</p>
+            </div>
+
+            <span id="load-status" class="status-label">
+              Loading
+            </span>
+          </div>
+
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Alert</th>
+                  <th>Service</th>
+                  <th>Severity</th>
+                  <th>Started</th>
+                </tr>
+              </thead>
+
+              <tbody id="incident-table-body">
+                <tr>
+                  <td colspan="5" class="empty-cell">
+                    Loading incidents…
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <aside class="panel detail-panel">
+          <div id="empty-detail" class="empty-detail">
+            <div class="empty-icon">⌁</div>
+            <h3>Select an incident</h3>
+            <p>
+              Incident information and investigation results
+              will appear here.
+            </p>
+          </div>
+
+          <div id="incident-detail" class="hidden">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">INCIDENT</p>
+                <h3 id="detail-alert-name">—</h3>
+              </div>
+
+              <span
+                id="detail-status"
+                class="incident-badge"
+              >
+                —
+              </span>
+            </div>
+
+            <dl class="detail-list">
+              <div>
+                <dt>Service</dt>
+                <dd id="detail-service">—</dd>
+              </div>
+
+              <div>
+                <dt>Severity</dt>
+                <dd id="detail-severity">—</dd>
+              </div>
+
+              <div>
+                <dt>Started</dt>
+                <dd id="detail-started">—</dd>
+              </div>
+
+              <div>
+                <dt>Summary</dt>
+                <dd id="detail-summary">—</dd>
+              </div>
+            </dl>
+
+            <button
+              id="investigate-button"
+              class="primary-button"
+              type="button"
+            >
+              Run investigation
+            </button>
+
+            <p id="investigation-message" class="message"></p>
+
+            <section
+              id="investigation-result"
+              class="investigation-result hidden"
+            >
+              <div class="result-heading">
+                <div>
+                  <p class="eyebrow">ANALYSIS</p>
+                  <h3>Investigation result</h3>
+                </div>
+
+                <span
+                  id="result-analyzer"
+                  class="status-label"
+                >
+                  —
+                </span>
+              </div>
+
+              <div class="result-block">
+                <h4>Diagnosis</h4>
+                <p id="result-diagnosis">—</p>
+              </div>
+
+              <div class="result-block">
+                <h4>Recommended actions</h4>
+                <ol id="result-actions"></ol>
+              </div>
+
+              <div class="result-meta">
+                <div>
+                  <span>AI status</span>
+                  <strong id="result-ai-status">—</strong>
+                </div>
+
+                <div>
+                  <span>Confidence</span>
+                  <strong id="result-confidence">—</strong>
+                </div>
+
+                <div>
+                  <span>Evidence timing</span>
+                  <strong id="result-time-status">—</strong>
+                </div>
+              </div>
+
+              <div class="result-block">
+                <h4>Read-only tool trace</h4>
+                <div id="tool-trace" class="tool-trace"></div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
