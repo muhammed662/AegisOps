@@ -280,3 +280,24 @@ def test_validate_ai_analysis_normalizes_numeric_string():
     )
 
     assert ai_analysis["confidence"] == 0.2
+
+def test_validate_ai_analysis_normalizes_invalid_confidence():
+    ai_analysis = {
+        "diagnosis": "The root cause is undetermined.",
+        "reasoning_summary": (
+            "The model could not estimate confidence."
+        ),
+        "confidence": "unknown",
+        "recommended_actions": [
+            "Review historical evidence.",
+        ],
+        "evidence_used": [
+            "The evidence is not time-aligned.",
+        ],
+    }
+
+    validate_ai_analysis(
+        ai_analysis,
+    )
+
+    assert ai_analysis["confidence"] == 0.0

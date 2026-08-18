@@ -192,15 +192,20 @@ def validate_ai_analysis(
     )
     confidence = ai_analysis.get("confidence")
 
-    if confidence is None:
+    try:
+        if isinstance(confidence, bool):
+            raise ValueError
+
+        confidence = float(confidence)
+
+    except (TypeError, ValueError):
         confidence = 0.0
 
-    elif isinstance(confidence, str):
-        try:
-            confidence = float(confidence)
-
-        except ValueError:
-            pass
+    if (
+        not math.isfinite(confidence)
+        or not 0 <= confidence <= 1
+    ):
+        confidence = 0.0
 
     ai_analysis["confidence"] = confidence
 
