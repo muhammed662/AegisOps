@@ -28,6 +28,11 @@ const elements = {
   aiStatus: document.querySelector("#result-ai-status"),
   confidence: document.querySelector("#result-confidence"),
   timeStatus: document.querySelector("#result-time-status"),
+    decisionBanner: document.querySelector("#decision-banner"),
+  decisionTitle: document.querySelector("#decision-title"),
+  decisionDescription: document.querySelector(
+    "#decision-description",
+  ),
   toolTrace: document.querySelector("#tool-trace"),
 };
 
@@ -273,9 +278,56 @@ function renderInvestigation(investigation) {
       : "—"
   );
 
-  elements.timeStatus.textContent = (
+    elements.timeStatus.textContent = (
     timing.status || "unknown"
   );
+
+  elements.decisionBanner.classList.remove(
+    "hidden",
+    "accepted",
+    "blocked",
+    "unavailable",
+  );
+
+  if (
+    ai.status === "completed"
+    && ai.used_as_final === true
+  ) {
+    elements.decisionBanner.classList.add(
+      "accepted",
+    );
+    elements.decisionTitle.textContent = (
+      "AI diagnosis used as final"
+    );
+    elements.decisionDescription.textContent = (
+      "The evidence passed the safety checks."
+    );
+  } else if (ai.status === "completed") {
+    elements.decisionBanner.classList.add(
+      "blocked",
+    );
+    elements.decisionTitle.textContent = (
+      "AI analysis kept as advisory"
+    );
+    elements.decisionDescription.textContent = (
+      ai.not_used_reason
+      || "A safety guard prevented the AI output "
+      + "from replacing the final diagnosis."
+    );
+  } else {
+    elements.decisionBanner.classList.add(
+      "unavailable",
+    );
+    elements.decisionTitle.textContent = (
+      "AI analysis unavailable"
+    );
+    elements.decisionDescription.textContent = (
+      ai.error
+      || "The dependable non-AI result was used."
+    );
+  }
+
+  renderToolTrace(agent);
 
   renderToolTrace(agent);
   elements.result.classList.remove("hidden");

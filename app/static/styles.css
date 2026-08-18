@@ -595,6 +595,74 @@ dd {
   text-transform: uppercase;
 }
 
+.decision-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 15px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel-light);
+}
+
+.decision-icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.decision-banner strong,
+.decision-banner p {
+  display: block;
+  margin: 0;
+}
+
+.decision-banner strong {
+  font-size: 13px;
+}
+
+.decision-banner p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.decision-banner.accepted {
+  border-color: rgba(66, 211, 146, 0.35);
+  background: rgba(66, 211, 146, 0.08);
+}
+
+.decision-banner.accepted .decision-icon {
+  background: rgba(66, 211, 146, 0.16);
+  color: var(--healthy);
+}
+
+.decision-banner.blocked {
+  border-color: rgba(246, 189, 79, 0.4);
+  background: rgba(246, 189, 79, 0.08);
+}
+
+.decision-banner.blocked .decision-icon {
+  background: rgba(246, 189, 79, 0.16);
+  color: var(--warning);
+}
+
+.decision-banner.unavailable {
+  border-color: rgba(255, 91, 110, 0.35);
+  background: rgba(255, 91, 110, 0.08);
+}
+
+.decision-banner.unavailable .decision-icon {
+  background: rgba(255, 91, 110, 0.16);
+  color: var(--critical);
+}
 .hidden {
   display: none !important;
 }
