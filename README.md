@@ -20,7 +20,7 @@ When an alert fires, AegisOps records it as an incident. An investigation can th
 - AI confidence validation and fallback handling
 - Evidence time-alignment safety guard
 - Web-based incident investigation console
-- Automated test suite
+- Automated test suite with an isolated temporary SQLite database
 
 ## Architecture
 
@@ -371,12 +371,10 @@ kubectl apply \
 - Recent Kubernetes evidence may not explain old incidents
 - No authentication or role-based access for the web console
 - No automatic remediation
-- Local tests currently use the default SQLite database
 - Historical Prometheus evidence is not yet collected automatically
 
 ## Roadmap
 
-- Isolate automated tests in a temporary database
 - Query historical Prometheus metrics for incident-time evidence
 - Add authentication and user roles
 - Add investigation history to the console
