@@ -9,6 +9,7 @@ When an alert fires, AegisOps records it as an incident. An investigation can th
 - FastAPI application with health, metrics, product, order, incident, and investigation APIs
 - PostgreSQL persistence inside Kubernetes
 - Prometheus metrics and recording rules
+- Historical Prometheus evidence for incident-time analysis
 - Grafana dashboards for application and cluster monitoring
 - Alertmanager webhook integration
 - Incident creation and resolution tracking
@@ -371,11 +372,9 @@ kubectl apply \
 - Recent Kubernetes evidence may not explain old incidents
 - No authentication or role-based access for the web console
 - No automatic remediation
-- Historical Prometheus evidence is not yet collected automatically
 
 ## Roadmap
 
-- Query historical Prometheus metrics for incident-time evidence
 - Add authentication and user roles
 - Add investigation history to the console
 - Add CI/CD pipeline evidence tools

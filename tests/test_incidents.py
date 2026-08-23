@@ -244,37 +244,63 @@ def test_incident_investigation_uses_ai_analysis(
         ],
     }
 
-    def fake_collect_kubernetes_evidence(
+def fake_collect_kubernetes_evidence(
         namespace,
         label_selector,
         tail_lines,
     ):
         return fake_evidence
 
-    def fake_run_agent_investigation(
+def fake_collect_historical_prometheus_evidence(
+        incident,
+        namespace,
+        service,
+    ):
+        assert namespace == "aegisops-demo"
+        assert service == "aegisops-api"
+
+        return {
+            "status": "completed",
+            "window": {},
+            "step_seconds": 30,
+            "queries": {},
+        }
+
+def fake_run_agent_investigation(
         incident,
         rule_analysis,
+        historical_prometheus,
     ):
         assert incident.alert_name == "AegisOpsApiDown"
         assert "diagnosis" in rule_analysis
+        assert historical_prometheus["status"] == (
+            "completed"
+        )
 
         return {
             "agent": fake_agent_result,
             "analysis": fake_ai_analysis,
         }
 
-    monkeypatch.setattr(
+        monkeypatch.setattr(
         "app.investigation.service.collect_kubernetes_evidence",
         fake_collect_kubernetes_evidence,
     )
 
-    monkeypatch.setattr(
+        monkeypatch.setattr(
+        (
+            "app.investigation.service."
+            "collect_historical_prometheus_evidence"
+        ),
+        fake_collect_historical_prometheus_evidence,
+    )
+
+        monkeypatch.setattr(
         "app.investigation.service.run_agent_investigation",
         fake_run_agent_investigation,
     )
-
-    with TestClient(app) as client:
-        incident = create_firing_incident(
+        with TestClient(app) as client:
+         incident = create_firing_incident(
             client=client,
             fingerprint=fingerprint,
         )
@@ -350,10 +376,27 @@ def test_investigation_falls_back_when_ai_is_unavailable(
     ):
         return fake_evidence
 
+    def fake_collect_historical_prometheus_evidence(
+        incident,
+        namespace,
+        service,
+    ):
+        return {
+            "status": "completed",
+            "window": {},
+            "step_seconds": 30,
+            "queries": {},
+        }
+
     def unavailable_agent(
         incident,
         rule_analysis,
+        historical_prometheus,
     ):
+        assert historical_prometheus["status"] == (
+            "completed"
+        )
+
         raise OllamaError(
             "Connection refused",
         )
@@ -361,6 +404,14 @@ def test_investigation_falls_back_when_ai_is_unavailable(
     monkeypatch.setattr(
         "app.investigation.service.collect_kubernetes_evidence",
         fake_collect_kubernetes_evidence,
+    )
+
+    monkeypatch.setattr(
+        (
+            "app.investigation.service."
+            "collect_historical_prometheus_evidence"
+        ),
+        fake_collect_historical_prometheus_evidence,
     )
 
     monkeypatch.setattr(

@@ -71,7 +71,7 @@ spec:
 
       containers:
         - name: api
-          image: aegisops-api:0.7.2
+          image: aegisops-api:0.8.1
           imagePullPolicy: IfNotPresent
 
           ports:
@@ -102,6 +102,19 @@ spec:
                 configMapKeyRef:
                   name: aegisops-config
                   key: OLLAMA_TIMEOUT_SECONDS
+
+            - name: PROMETHEUS_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: aegisops-config
+                  key: PROMETHEUS_BASE_URL
+
+            - name: PROMETHEUS_TIMEOUT_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: aegisops-config
+                  key: PROMETHEUS_TIMEOUT_SECONDS
+
 
           startupProbe:
             httpGet:

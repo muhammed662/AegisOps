@@ -10,6 +10,10 @@ from app.investigation.diagnosis import (
 from app.investigation.kubernetes_evidence import (
     collect_kubernetes_evidence,
 )
+from app.investigation.prometheus_history import (
+    PrometheusError,
+    collect_historical_prometheus_evidence,
+)
 from app.investigation.ollama_client import (
     OLLAMA_MODEL,
     OllamaError,
@@ -20,6 +24,14 @@ from app.models import Incident, Investigation
 logger = logging.getLogger("aegisops.investigation")
 
 MAX_RESOLVED_EVIDENCE_DELAY_SECONDS = 15 * 60
+
+TRUSTED_HISTORICAL_METRICS = (
+    "availability",
+    "request_rate",
+    "p95_latency_seconds",
+    "api_cpu_cores",
+    "api_memory_bytes",
+)
 
 
 def normalize_datetime(
@@ -91,7 +103,6 @@ def assess_evidence_time_alignment(
         ),
         "reason": "",
     }
-
     if collected_at is None or reference_time is None:
         result["reason"] = (
             "The incident time or evidence collection time "
@@ -142,6 +153,112 @@ def assess_evidence_time_alignment(
         f"Evidence was collected {delay_minutes} minutes "
         "after the incident reference time, which exceeds "
         "the 15-minute limit."
+    )
+
+    return result
+
+
+def assess_historical_prometheus_alignment(
+    historical_prometheus: dict,
+) -> dict:
+    """
+    Determine whether Prometheus contains real incident-time samples.
+
+    The error-rate query is excluded because its vector(0) fallback can
+    produce zeros even when stored data is absent.
+    """
+
+    result = {
+        "aligned": False,
+        "status": "unavailable",
+        "metrics_with_samples": [],
+        "reason": "",
+    }
+
+    if not isinstance(
+        historical_prometheus,
+        dict,
+    ):
+        result["reason"] = (
+            "Historical Prometheus evidence is missing."
+        )
+        return result
+
+    if historical_prometheus.get("status") != "completed":
+        result["reason"] = (
+            historical_prometheus.get(
+                "error"
+            )
+            or "Historical Prometheus collection did not complete."
+        )
+        return result
+
+    queries = historical_prometheus.get(
+        "queries",
+        {},
+    )
+
+    if not isinstance(queries, dict):
+        result["status"] = "invalid"
+        result["reason"] = (
+            "Historical Prometheus query results are invalid."
+        )
+        return result
+
+    metrics_with_samples = []
+
+    for metric_name in TRUSTED_HISTORICAL_METRICS:
+        metric_result = queries.get(
+            metric_name,
+            {},
+        )
+
+        if not isinstance(metric_result, dict):
+            continue
+
+        summary = metric_result.get(
+            "summary",
+            {},
+        )
+
+        if not isinstance(summary, dict):
+            continue
+
+        sample_count = summary.get(
+            "sample_count",
+            0,
+        )
+
+        if (
+            isinstance(sample_count, int)
+            and not isinstance(sample_count, bool)
+            and sample_count > 0
+        ):
+            metrics_with_samples.append(
+                metric_name
+            )
+
+    result["metrics_with_samples"] = (
+        metrics_with_samples
+    )
+
+    if metrics_with_samples:
+        result["aligned"] = True
+        result["status"] = (
+            "historical_samples_available"
+        )
+        result["reason"] = (
+            "Prometheus contains incident-time samples for: "
+            + ", ".join(metrics_with_samples)
+            + "."
+        )
+        return result
+
+    result["status"] = "no_historical_samples"
+    result["reason"] = (
+        "Prometheus returned no trustworthy stored samples for "
+        "the incident time window. The data may be older than "
+        "the configured retention period."
     )
 
     return result
@@ -319,6 +436,37 @@ def run_investigation(
             ),
             tail_lines=50,
         )
+        try:
+            historical_prometheus = (
+                collect_historical_prometheus_evidence(
+                    incident=incident,
+                    namespace="aegisops-demo",
+                    service="aegisops-api",
+                )
+            )
+
+        except PrometheusError as prometheus_error:
+            historical_prometheus = {
+                "status": "unavailable",
+                "error": str(prometheus_error)[:1000],
+            }
+
+            logger.warning(
+                "Historical Prometheus evidence unavailable",
+                extra={
+                    "event": (
+                        "historical_prometheus_unavailable"
+                    ),
+                    "investigation_id": investigation_id,
+                    "prometheus_error": str(
+                        prometheus_error
+                    )[:1000],
+                },
+            )
+
+        evidence["historical_prometheus"] = (
+            historical_prometheus
+        )
 
         rule_analysis = diagnose_kubernetes_evidence(
             evidence
@@ -329,8 +477,17 @@ def run_investigation(
             evidence=evidence,
         )
 
+        historical_alignment = (
+            assess_historical_prometheus_alignment(
+                historical_prometheus
+            )
+        )
+
         evidence["analysis"] = {
             "time_alignment": time_alignment,
+            "historical_prometheus_alignment": (
+                historical_alignment
+            ),
             "rule_based": {
                 "diagnosis": rule_analysis[
                     "diagnosis"
@@ -361,11 +518,21 @@ def run_investigation(
         time_guard_active = (
             incident.status == "resolved"
             and not time_alignment["aligned"]
+            and not historical_alignment["aligned"]
         )
 
         if time_guard_active:
-            guarded_result = build_time_guard_result(
+            guard_alignment = dict(
                 time_alignment
+            )
+            guard_alignment["reason"] = (
+                time_alignment["reason"]
+                + " "
+                + historical_alignment["reason"]
+            )
+
+            guarded_result = build_time_guard_result(
+                guard_alignment
             )
 
             investigation.diagnosis = guarded_result[
@@ -383,6 +550,9 @@ def run_investigation(
                 run_agent_investigation(
                     incident=incident,
                     rule_analysis=rule_analysis,
+                    historical_prometheus=(
+                        historical_prometheus
+                    ),
                 )
             )
 
@@ -414,7 +584,7 @@ def run_investigation(
             if time_guard_active:
                 evidence["analysis"]["ai"][
                     "not_used_reason"
-                ] = time_alignment["reason"]
+                ] = guard_alignment["reason"]
 
             else:
                 investigation.diagnosis = (

@@ -405,8 +405,9 @@ def build_agent_final_prompt(
     incident,
     agent_result: dict,
     rule_analysis: dict,
+    historical_prometheus: dict | None = None,
 ) -> str:
-    """Build the final diagnosis prompt from agent-selected evidence."""
+    """Build the final diagnosis prompt from selected evidence."""
 
     incident_data = {
         "id": incident.id,
@@ -450,6 +451,53 @@ def build_agent_final_prompt(
             }
         )
 
+    if not isinstance(
+        historical_prometheus,
+        dict,
+    ):
+        historical_prometheus = {
+            "status": "not_collected",
+        }
+
+    compact_historical_prometheus = {
+        "status": historical_prometheus.get(
+            "status",
+            "unknown",
+        ),
+        "window": historical_prometheus.get(
+            "window",
+        ),
+        "step_seconds": historical_prometheus.get(
+            "step_seconds",
+        ),
+        "metrics": {},
+    }
+
+    if historical_prometheus.get("status") == "completed":
+        for metric_name, metric_result in (
+            historical_prometheus.get(
+                "queries",
+                {},
+            ).items()
+        ):
+            compact_historical_prometheus[
+                "metrics"
+            ][metric_name] = {
+                "query": metric_result.get(
+                    "query"
+                ),
+                "summary": metric_result.get(
+                    "summary"
+                ),
+            }
+
+    else:
+        compact_historical_prometheus["error"] = (
+            historical_prometheus.get(
+                "error"
+            )
+        )
+
     final_data = {
         "incident": incident_data,
         "agent": {
@@ -462,6 +510,9 @@ def build_agent_final_prompt(
             ),
             "selected_evidence": selected_evidence,
         },
+        "historical_prometheus": (
+            compact_historical_prometheus
+        ),
         "rule_based_analysis": {
             "diagnosis": rule_analysis.get(
                 "diagnosis"
@@ -483,11 +534,12 @@ def build_agent_final_prompt(
 
     return (
         "Produce the final structured incident diagnosis using only "
-        "the incident, agent-selected tool evidence, and rule-based "
-        "analysis supplied below. Do not invent missing evidence. "
-        "If the evidence is not time-aligned with the incident, state "
-        "that the root cause is undetermined. Keep the response concise "
-        "with no more than four actions and four evidence references."
+        "the incident, agent-selected tool evidence, historical "
+        "Prometheus summaries, and rule-based analysis supplied "
+        "below. Do not invent missing evidence. If the evidence is "
+        "not time-aligned with the incident, state that the root "
+        "cause is undetermined. Keep the response concise with no "
+        "more than four actions and four evidence references."
         "\n\nAGENT_EVIDENCE_JSON:\n"
         + json.dumps(
             final_data,
@@ -500,6 +552,7 @@ def build_agent_final_prompt(
 def run_agent_investigation(
     incident,
     rule_analysis: dict,
+    historical_prometheus: dict | None = None,
 ) -> dict:
     """Run the tool loop and final structured AI diagnosis."""
 
@@ -511,14 +564,17 @@ def run_agent_investigation(
         incident=incident,
         agent_result=agent_result,
         rule_analysis=rule_analysis,
+        historical_prometheus=historical_prometheus,
     )
 
     final_system_prompt = (
         SYSTEM_PROMPT
         + "\n\nThe Kubernetes evidence in this request was selected "
-        "through a controlled read-only agent tool loop. Evaluate only "
-        "the supplied tool results. Tool errors and rejected calls are "
-        "not proof of an infrastructure failure."
+        "through a controlled read-only agent tool loop. Historical "
+        "Prometheus summaries may describe the original incident "
+        "window. Evaluate only the supplied evidence. Tool errors, "
+        "rejected calls, and missing metric samples are not proof of "
+        "an infrastructure failure."
     )
 
     ai_analysis = request_ai_analysis(
