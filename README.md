@@ -279,7 +279,7 @@ minikube start
 
 ```bash
 minikube image build \
-  -t aegisops-api:0.7.2 .
+  -t aegisops-api:0.8.1 .
 ```
 
 ### 3. Apply the Kubernetes manifests
